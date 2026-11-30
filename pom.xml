@@ -224,6 +224,8 @@
         <artifactId>maven-surefire-plugin</artifactId>
         <version>${maven-surefire-plugin.version}</version>
         <configuration>
+          <!-- the default "filesystem" follows the directory listing, which differs between machines (local vs. CI) -->
+          <runOrder>alphabetical</runOrder>
           <argLine>-Duser.timezone=Europe/Berlin</argLine>
           <systemPropertyVariables>
             <jacoco-agent.destfile>target/jacoco.exec</jacoco-agent.destfile>
@@ -236,6 +238,8 @@
         <artifactId>maven-failsafe-plugin</artifactId>
         <version>${maven-failsafe-plugin.version}</version>
         <configuration>
+          <!-- the default "filesystem" follows the directory listing, which differs between machines (local vs. CI) -->
+          <runOrder>alphabetical</runOrder>
           <reportsDirectory>target/surefire-reports</reportsDirectory>
           <systemPropertyVariables>
             <jacoco-agent.destfile>target/jacoco.exec</jacoco-agent.destfile>
