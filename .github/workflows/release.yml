@@ -11,19 +11,21 @@ jobs:
   release:
     timeout-minutes: 30
 
-    runs-on: ubuntu-latest
+    # arm64 runners cost less per minute than x64 - the release deploys the jar, it does not depend on the architecture
+    # (unlike the pushed docker image of java-docker-application), see Runners in the README
+    runs-on: ubuntu-26.04-arm
 
     steps:
       # Checkout the git repository
       - name: checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           
       # Get the current project version from pom.xml
       - name: get-project-version
         id: get_project_version
-        uses: avides/actions-project-version-check@224a5bc1566086f70c95eb6647fc8f7f821073fc # v2
+        uses: avides/actions-project-version-check@71f4eaf8ae9ef4e2dd7f3d42402b252172943565 # v3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           file-to-check: pom.xml
@@ -33,28 +35,41 @@ jobs:
       - name: determine-java-version
         id: determine_java_version
         run: |
-          if grep -q "<java.version>" pom.xml; then
-            JAVA_VERSION=$(grep -oP '(?<=<java.version>).*?(?=</java.version>)' pom.xml | head -n 1 | cut -d. -f1 | xargs)
-          elif [ -f ".github/java.version" ]; then
+          # .github/java.version is a deliberate override - if someone added it, it's because auto-detection did not
+          # give the right answer for this repo, so it must win over anything auto-detected below, not just serve as
+          # a last-resort fallback.
+          if [ -f ".github/java.version" ]; then
             JAVA_VERSION=$(cat .github/java.version | xargs)
-          else
-            JAVA_VERSION="11"
+          fi
+
+          # Otherwise resolve against the effective (parent-inherited) POM rather than grepping the raw pom.xml, so
+          # this also works for child projects that only inherit java.version from a parent instead of declaring it
+          # themselves - it resolves the same value as a direct declaration would too, so this is a strict superset
+          # of the old grep-based check. mvn help:effective-pom is metadata-only (no compiler plugin invoked), so it
+          # works fine under whatever default JDK the runner ships with, before actions/setup-java picks the real
+          # one. An open source library can only have a public parent POM, so no credentials are needed here.
+          if [ -z "$JAVA_VERSION" ]; then
+            JAVA_VERSION=$( (mvn -q help:effective-pom -Doutput=/tmp/effective-pom.xml 2>/dev/null && grep -oP '(?<=<java.version>)[0-9]+' /tmp/effective-pom.xml | head -n 1) || true)
+          fi
+
+          if [ -z "$JAVA_VERSION" ]; then
+            JAVA_VERSION="21"
           fi
           echo "detected_java_version=$JAVA_VERSION" >> $GITHUB_OUTPUT
 
       # Setup java environment
       - name: setup-java
-        uses: actions/setup-java@0f481fcb613427c0f801b606911222b5b6f3083a # v5
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: temurin
           java-version: ${{ steps.determine_java_version.outputs.detected_java_version }}
           server-id: central
-          server-username: OS_CENTRAL_USERNAME
-          server-password: OS_CENTRAL_PASSWORD
+          server-username-env-var: OS_CENTRAL_USERNAME
+          server-password-env-var: OS_CENTRAL_PASSWORD
 
       # Setup GitHub Actions caching for external dependencies, in this case especially for Maven
       - name: caching
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
@@ -80,20 +95,6 @@ jobs:
             mvn -Dmaven.wagon.http.pool=false -Dgpg.executable=gpg -DskipUTs -DskipITs clean deploy
           fi
 
-      # Execute sonar analysis and publish results to the sonarcloud server
-      - name: sonar-analyse
-        env:
-          PROJECT_VERSION: ${{ steps.get_project_version.outputs.version }}
-        run: |
-          export SONAR_ORGANIZATION=$(echo ${GITHUB_REPOSITORY} | cut -d / -f 1)
-          mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.5.0.6356:sonar \
-            -Dsonar.host.url=${{ secrets.OS_SONAR_HOST_URL }} \
-            -Dsonar.token=${{ secrets.OS_SONAR_TOKEN }} \
-            -Dsonar.projectVersion=${PROJECT_VERSION} \
-            -Dsonar.branch.name=${{ github.ref_name }} \
-            -Dsonar.organization=${SONAR_ORGANIZATION} \
-            -Dsonar.projectKey=${GITHUB_REPOSITORY//\//_}
-
       # Get last commit message for GitHub Release tag
       - name: setup-github-release
         id: setup_github_release
@@ -109,8 +110,9 @@ jobs:
 
       # Create and publish GitHub Release tag
       - name: github-release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
         with:
+          target_commitish: ${{ github.sha }}
           token: ${{ secrets.GPR_TOKEN }}
           tag_name: ${{ steps.get_project_version.outputs.version }}
           body: ${{ steps.setup_github_release.outputs.gitcommitmessage }}
