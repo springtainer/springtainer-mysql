@@ -231,6 +231,10 @@
             <jacoco-agent.destfile>target/jacoco.exec</jacoco-agent.destfile>
             <jacoco-agent.append>true</jacoco-agent.append>
           </systemPropertyVariables>
+          <!-- the report names a case of a parameterized or dynamic test by its display name (the parameter), not by its index -->
+          <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
+            <usePhrasedTestCaseMethodName>true</usePhrasedTestCaseMethodName>
+          </statelessTestsetReporter>
         </configuration>
       </plugin>
       <plugin>
@@ -245,6 +249,10 @@
             <jacoco-agent.destfile>target/jacoco.exec</jacoco-agent.destfile>
             <jacoco-agent.append>true</jacoco-agent.append>
           </systemPropertyVariables>
+          <!-- the report names a case of a parameterized or dynamic test by its display name (the parameter), not by its index -->
+          <statelessTestsetReporter implementation="org.apache.maven.plugin.surefire.extensions.junit5.JUnit5Xml30StatelessReporter">
+            <usePhrasedTestCaseMethodName>true</usePhrasedTestCaseMethodName>
+          </statelessTestsetReporter>
         </configuration>
         <executions>
           <execution>
